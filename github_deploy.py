@@ -6,6 +6,7 @@ Script pour automatiser le déploiement de code sur GitHub via SSH
 import subprocess
 import sys
 import os
+import requests
 from datetime import datetime
 
 def run_command(command, cwd=None):
@@ -41,7 +42,49 @@ def get_current_branch():
     branch = run_command("git branch --show-current")
     return branch if branch else "main"
 
-def deploy_to_github(repo_name, ssh_username="your-username"):
+def create_github_repo(repo_name, github_token):
+    """
+    Crée un dépôt GitHub via l'API si celui-ci n'existe pas
+    """
+    headers = {
+        'Authorization': f'token {github_token}',
+        'Accept': 'application/vnd.github.v3+json'
+    }
+    
+    data = {
+        'name': repo_name,
+        'description': f'Depôt pour {repo_name}',
+        'private': False  # Vous pouvez changer ceci à True si vous préférez des dépôts privés
+    }
+    
+    response = requests.post('https://api.github.com/user/repos', headers=headers, json=data)
+    
+    if response.status_code == 201:
+        print(f"Dépôt GitHub '{repo_name}' créé avec succès!")
+        return True
+    elif response.status_code == 422:
+        # Le dépôt existe déjà
+        print(f"Le dépôt GitHub '{repo_name}' existe déjà.")
+        return True
+    else:
+        print(f"Erreur lors de la création du dépôt GitHub: {response.status_code}")
+        print(response.text)
+        return False
+
+def check_github_repo_exists(repo_name, github_token):
+    """
+    Vérifie si un dépôt GitHub existe déjà
+    """
+    headers = {
+        'Authorization': f'token {github_token}',
+        'Accept': 'application/vnd.github.v3+json'
+    }
+    
+    response = requests.get(f'https://api.github.com/repos/{github_token}/{repo_name}', headers=headers)
+    
+    return response.status_code == 200
+
+def deploy_to_github(repo_name, ssh_username="your-username", github_token=None):
     """
     Fonction principale pour déployer le code sur GitHub via SSH
     """
@@ -51,6 +94,17 @@ def deploy_to_github(repo_name, ssh_username="your-username"):
     if not os.path.exists(".git"):
         print("Erreur: Ce n'est pas un dépôt Git.")
         return False
+    
+    # Si un token GitHub est fourni, vérifier si le dépôt existe ou le créer
+    if github_token:
+        print("Vérification de l'existence du dépôt GitHub...")
+        if not check_github_repo_exists(repo_name, github_token):
+            print(f"Le dépôt '{repo_name}' n'existe pas. Création en cours...")
+            if not create_github_repo(repo_name, github_token):
+                print("Impossible de créer le dépôt GitHub.")
+                return False
+        else:
+            print(f"Le dépôt '{repo_name}' existe déjà.")
     
     # Obtenir l'état actuel
     status = get_git_status()
@@ -120,15 +174,17 @@ def deploy_to_github(repo_name, ssh_username="your-username"):
     return True
 
 def main():
-    if len(sys.argv) != 3:
-        print("Usage: python github_deploy.py <repo_name> <github_username>")
+    if len(sys.argv) < 3 or len(sys.argv) > 4:
+        print("Usage: python github_deploy.py <repo_name> <github_username> [github_token]")
         print("Exemple: python github_deploy.py openclaw-skills votre_nom_utilisateur")
+        print("Exemple avec token: python github_deploy.py openclaw-skills votre_nom_utilisateur votre_token_github")
         return 1
     
     repo_name = sys.argv[1]
     github_username = sys.argv[2]
+    github_token = sys.argv[3] if len(sys.argv) == 4 else None
     
-    success = deploy_to_github(repo_name, github_username)
+    success = deploy_to_github(repo_name, github_username, github_token)
     return 0 if success else 1
 
 if __name__ == "__main__":
