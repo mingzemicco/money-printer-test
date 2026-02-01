@@ -7,6 +7,7 @@ import subprocess
 import sys
 import os
 import requests
+import json
 from datetime import datetime
 
 def run_command(command, cwd=None):
@@ -84,7 +85,54 @@ def check_github_repo_exists(repo_name, github_token):
     
     return response.status_code == 200
 
+def load_github_credentials():
+    """
+    Charge les identifiants GitHub depuis le fichier credentials/github.json
+    """
+    try:
+        # Construction du chemin relatif vers le fichier d'identifiants
+        credentials_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'credentials', 'github.json')
+        
+        with open(credentials_path, 'r', encoding='utf-8') as f:
+            creds = json.load(f)
+            return creds.get('username'), creds.get('token')
+    except FileNotFoundError:
+        print(f"Fichier d'identifiants non trouvé: {credentials_path}")
+        return None, None
+    except json.JSONDecodeError:
+        print(f"Erreur de lecture du fichier d'identifiants: {credentials_path}")
+        return None, None
+    except Exception as e:
+        print(f"Erreur lors du chargement des identifiants GitHub: {e}")
+        return None, None
+
 def deploy_to_github(repo_name, ssh_username="your-username", github_token=None):
+    # Charger les identifiants GitHub depuis le fichier de configuration
+    username, token = load_github_credentials()
+    
+    if token:
+        # Si un token est disponible dans le fichier, l'utiliser
+        github_token = token
+        # Et utiliser le nom d'utilisateur du fichier s'il est fourni
+        ssh_username = username if username else ssh_username
+    
+    print(f"Début du déploiement vers GitHub: {repo_name}")
+    
+    # Vérifier si on est dans un dépôt Git
+    if not os.path.exists(".git"):
+        print("Erreur: Ce n'est pas un dépôt Git.")
+        return False
+    
+    # Si un token GitHub est fourni, vérifier si le dépôt existe ou le créer
+    if github_token:
+        print("Vérification de l'existence du dépôt GitHub...")
+        if not check_github_repo_exists(repo_name, github_token):
+            print(f"Le dépôt '{repo_name}' n'existe pas. Création en cours...")
+            if not create_github_repo(repo_name, github_token):
+                print("Impossible de créer le dépôt GitHub.")
+                return False
+        else:
+            print(f"Le dépôt '{repo_name}' existe déjà.")
     """
     Fonction principale pour déployer le code sur GitHub via SSH
     """
@@ -174,17 +222,15 @@ def deploy_to_github(repo_name, ssh_username="your-username", github_token=None)
     return True
 
 def main():
-    if len(sys.argv) < 3 or len(sys.argv) > 4:
-        print("Usage: python github_deploy.py <repo_name> <github_username> [github_token]")
-        print("Exemple: python github_deploy.py openclaw-skills votre_nom_utilisateur")
-        print("Exemple avec token: python github_deploy.py openclaw-skills votre_nom_utilisateur votre_token_github")
+    if len(sys.argv) != 2:
+        print("Usage: python github_deploy.py <repo_name>")
+        print("Exemple: python github_deploy.py openclaw-skills")
+        print("Le nom d'utilisateur et le token sont automatiquement chargés depuis credentials/github.json")
         return 1
     
     repo_name = sys.argv[1]
-    github_username = sys.argv[2]
-    github_token = sys.argv[3] if len(sys.argv) == 4 else None
     
-    success = deploy_to_github(repo_name, github_username, github_token)
+    success = deploy_to_github(repo_name)
     return 0 if success else 1
 
 if __name__ == "__main__":
