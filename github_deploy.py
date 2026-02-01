@@ -81,7 +81,7 @@ def check_github_repo_exists(repo_name, github_token):
         'Accept': 'application/vnd.github.v3+json'
     }
     
-    response = requests.get(f'https://api.github.com/repos/{github_token}/{repo_name}', headers=headers)
+    response = requests.get(f'https://api.github.com/repos/mingzemicco/{repo_name}', headers=headers)
     
     return response.status_code == 200
 
@@ -107,35 +107,17 @@ def load_github_credentials():
         return None, None
 
 def deploy_to_github(repo_name, ssh_username="your-username", github_token=None):
-    # Charger les identifiants GitHub depuis le fichier de configuration
-    username, token = load_github_credentials()
-    
-    if token:
-        # Si un token est disponible dans le fichier, l'utiliser
-        github_token = token
-        # Et utiliser le nom d'utilisateur du fichier s'il est fourni
-        ssh_username = username if username else ssh_username
-    
-    print(f"Début du déploiement vers GitHub: {repo_name}")
-    
-    # Vérifier si on est dans un dépôt Git
-    if not os.path.exists(".git"):
-        print("Erreur: Ce n'est pas un dépôt Git.")
-        return False
-    
-    # Si un token GitHub est fourni, vérifier si le dépôt existe ou le créer
-    if github_token:
-        print("Vérification de l'existence du dépôt GitHub...")
-        if not check_github_repo_exists(repo_name, github_token):
-            print(f"Le dépôt '{repo_name}' n'existe pas. Création en cours...")
-            if not create_github_repo(repo_name, github_token):
-                print("Impossible de créer le dépôt GitHub.")
-                return False
+    # Charger les identifiants GitHub depuis le fichier si aucun token n'est passé en paramètre
+    if not github_token:
+        username, token = load_github_credentials()
+        if token:
+            # Si un token est disponible, utiliser le nom d'utilisateur du fichier de configuration
+            ssh_username = username if username else ssh_username
+            github_token = token
         else:
-            print(f"Le dépôt '{repo_name}' existe déjà.")
-    """
-    Fonction principale pour déployer le code sur GitHub via SSH
-    """
+            # Si aucun token n'est disponible, on continue sans (pour compatibilité descendante)
+            pass
+
     print(f"Début du déploiement vers GitHub: {repo_name}")
     
     # Vérifier si on est dans un dépôt Git
