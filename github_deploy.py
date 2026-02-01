@@ -90,8 +90,14 @@ def load_github_credentials():
     Charge les identifiants GitHub depuis le fichier credentials/github.json
     """
     try:
-        # Construction du chemin relatif vers le fichier d'identifiants
-        credentials_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'credentials', 'github.json')
+        # Construction du chemin absolu vers le fichier d'identifiants
+        credentials_path = os.path.join(os.path.expanduser("~"), '.openclaw', 'workspace', 'credentials', 'github.json')
+        
+        # Alternative: chercher à partir du répertoire parent de skills
+        if not os.path.exists(credentials_path):
+            skills_dir = os.path.dirname(os.path.abspath(__file__))
+            workspace_dir = os.path.dirname(os.path.dirname(skills_dir))
+            credentials_path = os.path.join(workspace_dir, 'credentials', 'github.json')
         
         with open(credentials_path, 'r', encoding='utf-8') as f:
             creds = json.load(f)
